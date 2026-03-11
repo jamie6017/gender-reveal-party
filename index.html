@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>一口咬定：吃到寶！</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;600;800&family=Noto+Sans+TC:wght@300;500;700&display=swap');
+
+        body, html { 
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background: #000; 
+            font-family: 'Montserrat', 'Noto Sans TC', sans-serif;
+        }
+
+        #webcam {
+            position: fixed;
+            top: 50%; left: 50%;
+            width: 100vw; height: 100vh;
+            transform: translate(-50%, -50%) scaleX(-1);
+            object-fit: cover;
+            z-index: 0;
+        }
+
+        canvas { 
+            position: absolute; top: 0; left: 0; 
+            z-index: 10; 
+            pointer-events: none; 
+        }
+
+        #danger-border {
+            position: fixed;
+            inset: 0;
+            z-index: 150;
+            pointer-events: none;
+            border: 0px solid rgba(239, 68, 68, 0);
+            box-shadow: inset 0 0 0px rgba(239, 68, 68, 0);
+            transition: opacity 0.3s ease;
+            opacity: 0;
+        }
+
+        @keyframes borderFade {
+            0% { border-color: rgba(239, 68, 68, 0.4); box-shadow: inset 0 0 30px rgba(239, 68, 68, 0.5); }
+            50% { border-color: rgba(239, 68, 68, 0.9); box-shadow: inset 0 0 100px rgba(239, 68, 68, 0.9); }
+            100% { border-color: rgba(239, 68, 68, 0.4); box-shadow: inset 0 0 30px rgba(239, 68, 68, 0.5); }
+        }
+        .danger-active { 
+            opacity: 1 !important;
+            border-width: 25px;
+            border-style: solid;
+            animation: borderFade 0.6s infinite ease-in-out;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translate(0, 0); }
+            25% { transform: translate(-5px, 5px); }
+            75% { transform: translate(5px, -5px); }
+        }
+        .shake-effect { animation: shake 0.1s ease-in-out 2; }
+
+        #ui-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 200; 
+            pointer-events: none;
+        }
+
+        .pointer-auto { pointer-events: auto; }
+
+        .glass-premium {
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(20px) saturate(180%);
+            -webkit-backdrop-filter: blur(20px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 40px;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5);
+        }
+
+        .btn-luxury {
+            background: #ffffff; color: #000;
+            padding: 14px 45px; border-radius: 35px;
+            font-weight: 800; font-size: 0.95rem;
+            letter-spacing: 0.15em; border: none; cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            text-transform: uppercase;
+        }
+        .btn-luxury:active { transform: scale(0.92); opacity: 0.8; }
+
+        @keyframes victoryJump {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-30px) scale(1.1); }
+        }
+        .winner-animate { animation: victoryJump 0.5s ease-in-out infinite; }
+
+        .hidden-ui { display: none !important; }
+        
+        .reveal { animation: revealIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        @keyframes revealIn {
+            from { opacity: 0; transform: translateY(40px) scale(0.9); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .float-text {
+            position: absolute;
+            color: white; font-weight: 900; font-size: 2.5rem;
+            pointer-events: none; z-index: 250; text-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            animation: floatUp 0.7s ease-out forwards;
+        }
+        @keyframes floatUp {
+            0% { transform: translateY(0) scale(0.5); opacity: 1; }
+            100% { transform: translateY(-120px) scale(1.5); opacity: 0; }
+        }
+
+        .heart-burst {
+            position: absolute;
+            font-size: 1.5rem;
+            pointer-events: none;
+            z-index: 240;
+            animation: heartAnim 0.8s ease-out forwards;
+        }
+        @keyframes heartAnim {
+            0% { transform: translate(0, 0) scale(1) rotate(0); opacity: 1; }
+            100% { transform: translate(var(--dx), var(--dy)) scale(0) rotate(var(--dr)); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <video id="webcam" autoplay playsinline muted></video>
+    
+    <div id="danger-border"></div>
+
+    <div id="ui-layer">
+        <div id="start-menu" class="absolute inset-0 flex items-center justify-center p-6">
+            <div class="glass-premium p-10 w-full max-w-xs text-center pointer-auto reveal">
+                <div class="mb-8 flex justify-center">
+                    <img src="https://i.postimg.cc/HnYNRzTT/Chat-GPT-Image-2026nian3yue5ri-xia-wu05-54-19.png" 
+                         class="w-32 h-32 object-contain drop-shadow-2xl">
+                </div>
+                <h1 class="text-white text-3xl font-bold mb-1 tracking-tight">一口咬定：吃到寶！</h1>
+                <p class="text-white/60 text-[13px] font-light mt-4 mb-10 leading-loose">
+                    挑戰你的嘴速！限時 15 秒，<br>一次只能吃一個，吃越多越厲害！<br>準備好了嗎？
+                </p>
+                <button id="start-btn" class="btn-luxury">開始遊戲</button>
+            </div>
+        </div>
+
+        <div id="result-screen" class="absolute inset-0 flex items-center justify-center p-6 hidden-ui">
+            <div class="glass-premium p-10 w-full max-w-sm text-center pointer-auto reveal relative overflow-hidden">
+                <div class="relative z-10">
+                    <h2 class="text-white/40 text-[10px] font-bold uppercase tracking-[0.3em] mb-6">Game Over</h2>
+                    
+                    <div id="winner-display" class="flex flex-col items-center mb-8">
+                        <div class="relative">
+                            <img id="winner-img" src="https://i.postimg.cc/vHTj9Sj2/ee.png" class="w-24 h-24 object-contain mb-4">
+                            <div id="medal" class="absolute -top-4 -right-4 text-5xl hidden-ui">🏆</div>
+                        </div>
+                        <h3 id="res-winner-label" class="text-white/60 text-sm font-medium mb-1">本次優勝</h3>
+                        <h2 id="res-winner-name" class="text-4xl font-bold italic text-white">男孩</h2>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-8 mb-10 bg-black/20 p-4 rounded-3xl">
+                        <div class="flex flex-col items-center">
+                            <img src="https://i.postimg.cc/vHTj9Sj2/ee.png" class="w-8 h-8 object-contain mb-1">
+                            <span class="text-blue-400 text-[10px] font-bold uppercase">Boy</span>
+                            <span id="res-val-male" class="text-white text-2xl font-bold">0</span>
+                        </div>
+                        <div class="flex flex-col items-center">
+                            <img src="https://i.postimg.cc/CxXVzVx5/wc.png" class="w-8 h-8 object-contain mb-1">
+                            <span class="text-pink-400 text-[10px] font-bold uppercase">Girl</span>
+                            <span id="res-val-female" class="text-white text-2xl font-bold">0</span>
+                        </div>
+                    </div>
+                    
+                    <button id="retry-btn" class="btn-luxury w-full py-4">再玩一次</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="hud" class="fixed inset-x-0 top-12 px-8 flex justify-between hidden-ui items-center">
+            <div id="timer-box" class="glass-premium px-6 h-16 flex flex-col justify-center items-center">
+                <div class="text-[8px] text-white/40 font-bold uppercase tracking-[0.2em]">Timer</div>
+                <div id="hud-timer" class="text-xl font-bold text-white leading-none">15s</div>
+            </div>
+            <div class="flex gap-3">
+                <div class="glass-premium px-5 h-16 flex items-center gap-3">
+                    <img src="https://i.postimg.cc/vHTj9Sj2/ee.png" class="w-6 h-6 object-contain">
+                    <div id="hud-m" class="text-xl font-bold text-white">0</div>
+                </div>
+                <div class="glass-premium px-5 h-16 flex items-center gap-3">
+                    <img src="https://i.postimg.cc/CxXVzVx5/wc.png" class="w-6 h-6 object-contain">
+                    <div id="hud-f" class="text-xl font-bold text-white">0</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="countdown-overlay" class="fixed inset-0 flex items-center justify-center bg-black/40 backdrop-blur-sm hidden-ui">
+            <div id="countdown-num" class="text-white text-[12rem] font-black italic">3</div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/vision_bundle.mjs";
+
+        const AudioFX = {
+            ctx: new (window.AudioContext || window.webkitAudioContext)(),
+            
+            playPop(freq = 500) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(freq * 0.3, this.ctx.currentTime + 0.12);
+                gain.gain.setValueAtTime(0.3, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.12);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + 0.12);
+            },
+            
+            playTick(freq = 200) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+                gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.1);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + 0.1);
+            },
+            
+            playStartMelody() {
+                const now = this.ctx.currentTime;
+                const notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.1);
+                    gain.gain.setValueAtTime(0, now + i * 0.1);
+                    gain.gain.linearRampToValueAtTime(0.1, now + i * 0.1 + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + i * 0.1 + 0.3);
+                    osc.connect(gain); gain.connect(this.ctx.destination);
+                    osc.start(now + i * 0.1);
+                    osc.stop(now + i * 0.1 + 0.4);
+                });
+            },
+
+            playVictoryFanfare() {
+                const now = this.ctx.currentTime;
+                const melody = [392.00, 523.25, 659.25, 783.99, 698.46, 783.99, 1046.50];
+                const durations = [0.1, 0.1, 0.1, 0.2, 0.1, 0.1, 0.6];
+                
+                let timeOffset = 0;
+                melody.forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = (i === melody.length - 1) ? 'triangle' : 'sine';
+                    osc.frequency.setValueAtTime(freq, now + timeOffset);
+                    gain.gain.setValueAtTime(0, now + timeOffset);
+                    gain.gain.linearRampToValueAtTime(0.2, now + timeOffset + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + timeOffset + durations[i]);
+                    osc.connect(gain); gain.connect(this.ctx.destination);
+                    osc.start(now + timeOffset);
+                    osc.stop(now + timeOffset + durations[i]);
+                    timeOffset += durations[i] * 0.8;
+                });
+            }
+        };
+
+        let scene, camera, renderer, mouthSpot;
+        let items = [], confetti = [], mouthDebris = [];
+        let scoreBoy = 0, scoreGirl = 0;
+        let landmarker, lastVideoTime = -1;
+        let mouthOpen = false, isGameActive = false, canScoreNext = true;
+        let timeRemaining = 15, interval = null;
+
+        const texMap = {
+            boy: new THREE.TextureLoader().load('https://i.postimg.cc/vHTj9Sj2/ee.png'),
+            girl: new THREE.TextureLoader().load('https://i.postimg.cc/CxXVzVx5/wc.png')
+        };
+
+        const video = document.getElementById("webcam");
+        const dangerBorder = document.getElementById("danger-border");
+        const hudTimer = document.getElementById("hud-timer");
+
+        document.getElementById("start-btn").onclick = runCountdown;
+        document.getElementById("retry-btn").onclick = runCountdown;
+
+        function runCountdown() {
+            if (AudioFX.ctx.state === 'suspended') AudioFX.ctx.resume();
+            document.getElementById("start-menu").classList.add("hidden-ui");
+            document.getElementById("result-screen").classList.add("hidden-ui");
+            const layer = document.getElementById("countdown-overlay");
+            const num = document.getElementById("countdown-num");
+            layer.classList.remove("hidden-ui");
+            
+            let val = 3;
+            num.innerText = val;
+            AudioFX.playTick(400);
+            const t = setInterval(() => {
+                val--;
+                if(val > 0) { 
+                    num.innerText = val; 
+                    AudioFX.playTick(400); 
+                } else { 
+                    clearInterval(t); 
+                    layer.classList.add("hidden-ui"); 
+                    AudioFX.playStartMelody();
+                    startGame(); 
+                }
+            }, 1000);
+        }
+
+        function startGame() {
+            scoreBoy = 0; scoreGirl = 0; timeRemaining = 15;
+            updateDisplay();
+            document.getElementById("hud").classList.remove("hidden-ui");
+            isGameActive = true;
+            dangerBorder.classList.remove("danger-active");
+            
+            interval = setInterval(() => {
+                timeRemaining--;
+                hudTimer.innerText = timeRemaining + "s";
+                
+                if(timeRemaining <= 5 && timeRemaining > 0) {
+                    dangerBorder.classList.add("danger-active");
+                    AudioFX.playTick(600);
+                } else if (timeRemaining <= 0) {
+                    finalizeGame();
+                }
+            }, 1000);
+        }
+
+        function finalizeGame() {
+            isGameActive = false;
+            clearInterval(interval);
+            dangerBorder.classList.remove("danger-active");
+            document.getElementById("hud").classList.add("hidden-ui");
+            
+            const resScreen = document.getElementById("result-screen");
+            resScreen.classList.remove("hidden-ui");
+            
+            document.getElementById("res-val-male").innerText = scoreBoy;
+            document.getElementById("res-val-female").innerText = scoreGirl;
+            
+            const winImg = document.getElementById("winner-img");
+            const winLabel = document.getElementById("res-winner-name");
+            const winHeader = document.getElementById("res-winner-label");
+            const medal = document.getElementById("medal");
+
+            winImg.classList.remove("winner-animate");
+            medal.classList.add("hidden-ui");
+
+            AudioFX.playVictoryFanfare();
+
+            if(scoreBoy !== scoreGirl) {
+                winImg.classList.add("winner-animate");
+                medal.classList.remove("hidden-ui");
+                spawnConfetti();
+                
+                if(scoreBoy > scoreGirl) {
+                    winImg.src = "https://i.postimg.cc/vHTj9Sj2/ee.png";
+                    winHeader.innerText = "本次優勝"; winLabel.innerText = "男孩"; 
+                } else {
+                    winImg.src = "https://i.postimg.cc/CxXVzVx5/wc.png";
+                    winHeader.innerText = "本次優勝"; winLabel.innerText = "女孩"; 
+                }
+            } else {
+                winImg.src = "https://i.postimg.cc/HnYNRzTT/Chat-GPT-Image-2026nian3yue5ri-xia-wu05-54-19.png";
+                winHeader.innerText = "不分勝負"; winLabel.innerText = "平手"; 
+            }
+            
+            items.forEach(i => scene.remove(i.group));
+            items = [];
+        }
+
+        function triggerHitEffect(x, y, colorHex, colorStr) {
+            document.body.classList.remove("shake-effect");
+            void document.body.offsetWidth;
+            document.body.classList.add("shake-effect");
+
+            mouthSpot.scale.set(1.8, 1.8, 1.8);
+            setTimeout(() => mouthSpot.scale.set(1, 1, 1), 100);
+
+            const el = document.createElement("div");
+            el.className = "float-text";
+            el.innerText = "+1";
+            el.style.left = `${window.innerWidth / 2 + x * (window.innerWidth / 11.5)}px`;
+            el.style.top = `${window.innerHeight / 2 - y * (window.innerHeight / 10.5)}px`;
+            el.style.color = colorStr;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 700);
+
+            for(let i=0; i<3; i++) {
+                const heart = document.createElement("div");
+                heart.className = "heart-burst";
+                heart.innerHTML = "❤️";
+                heart.style.left = el.style.left;
+                heart.style.top = el.style.top;
+                heart.style.setProperty('--dx', `${(Math.random()-0.5)*200}px`);
+                heart.style.setProperty('--dy', `${-Math.random()*200 - 50}px`);
+                heart.style.setProperty('--dr', `${(Math.random()-0.5)*360}deg`);
+                document.body.appendChild(heart);
+                setTimeout(() => heart.remove(), 800);
+            }
+
+            for(let i=0; i<8; i++) {
+                const size = 0.05 + Math.random() * 0.1;
+                const debrisGeo = new THREE.BoxGeometry(size, size, size);
+                const debrisMat = new THREE.MeshBasicMaterial({ color: colorHex });
+                const mesh = new THREE.Mesh(debrisGeo, debrisMat);
+                mesh.position.set(x, y, 0.1);
+                scene.add(mesh);
+                
+                mouthDebris.push({
+                    mesh,
+                    vx: (Math.random() - 0.5) * 0.3,
+                    vy: (Math.random() - 0.2) * 0.3,
+                    vr: (Math.random() - 0.5) * 0.4,
+                    life: 1.0
+                });
+            }
+        }
+
+        function spawnConfetti() {
+            const colors = [0xffd700, 0xffffff, 0x00e5ff, 0xff4081, 0x76ff03, 0xff5722];
+            for (let i = 0; i < 120; i++) { // 數量稍微增加
+                const size = 0.18 + Math.random() * 0.3; // 尺寸再加大
+                const geo = new THREE.PlaneGeometry(size, size * 0.6);
+                const mat = new THREE.MeshBasicMaterial({ 
+                    color: colors[Math.floor(Math.random() * colors.length)], 
+                    side: THREE.DoubleSide,
+                    transparent: true,
+                    depthTest: false // 關鍵：不進行深度測試，使其渲染在最前面
+                });
+                const mesh = new THREE.Mesh(geo, mat);
+                // 設為最前層 Z 軸座標，並確保 renderOrder 高
+                mesh.position.set((Math.random() - 0.5) * 12, 6 + Math.random() * 8, 3.5); 
+                mesh.renderOrder = 999; 
+                scene.add(mesh);
+                confetti.push({ mesh, vy: -0.05 - Math.random() * 0.15, vr: (Math.random() - 0.5) * 0.3 });
+            }
+        }
+
+        function initThree() {
+            scene = new THREE.Scene();
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+            camera.position.z = 5;
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            document.body.appendChild(renderer.domElement);
+
+            mouthSpot = new THREE.Mesh(
+                new THREE.RingGeometry(0.35, 0.4, 32),
+                new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4 })
+            );
+            scene.add(mouthSpot);
+        }
+
+        function spawnItem() {
+            if(!isGameActive) return;
+            const role = Math.random() > 0.5 ? 'boy' : 'girl';
+            const group = new THREE.Group();
+            const ring = new THREE.Mesh(
+                new THREE.CircleGeometry(0.45, 32), 
+                new THREE.MeshBasicMaterial({ color: role === 'boy' ? 0x3b82f6 : 0xec4899, transparent: true, opacity: 0.4 })
+            );
+            group.add(ring);
+            const core = new THREE.Mesh(
+                new THREE.CircleGeometry(0.4, 32), 
+                new THREE.MeshBasicMaterial({ map: texMap[role], transparent: true })
+            );
+            core.position.z = 0.01;
+            group.add(core);
+            group.position.set((Math.random()-0.5)*4.8, 6, 0);
+            scene.add(group);
+            items.push({ group, role, speed: 0.08 + Math.random()*0.04 });
+        }
+
+        async function setupVision() {
+            const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm");
+            landmarker = await FaceLandmarker.createFromOptions(vision, {
+                baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`, delegate: "GPU" },
+                runningMode: "VIDEO", numFaces: 1
+            });
+            startVideo();
+        }
+
+        function startVideo() {
+            navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, facingMode: "user" } })
+            .then(stream => { video.srcObject = stream; video.onloadeddata = () => { video.play(); mainLoop(); }; });
+        }
+
+        function updateDisplay() {
+            document.getElementById("hud-m").innerText = scoreBoy;
+            document.getElementById("hud-f").innerText = scoreGirl;
+        }
+
+        function mainLoop() {
+            if (lastVideoTime !== video.currentTime && landmarker) {
+                lastVideoTime = video.currentTime;
+                const results = landmarker.detectForVideo(video, Date.now());
+                if (results.faceLandmarks?.[0]) {
+                    const pts = results.faceLandmarks[0];
+                    const cx = (pts[13].x + pts[14].x) / 2;
+                    const cy = (pts[13].y + pts[14].y) / 2;
+                    const vDist = Math.abs(pts[13].y - pts[14].y);
+                    mouthOpen = vDist > 0.052;
+                    if(vDist < 0.025) canScoreNext = true;
+                    mouthSpot.position.x = (0.5 - cx) * 11.5;
+                    mouthSpot.position.y = (0.5 - cy - 0.06) * 10.5;
+                    if(!(mouthSpot.scale.x > 1)) {
+                        mouthSpot.material.opacity = mouthOpen ? 0.8 : 0.3;
+                    }
+                }
+            }
+
+            if(isGameActive && Math.random() < 0.07) spawnItem();
+
+            for(let i=items.length-1; i>=0; i--) {
+                const item = items[i];
+                item.group.position.y -= item.speed;
+                if(mouthOpen && canScoreNext && item.group.position.distanceTo(mouthSpot.position) < 0.95) {
+                    const colorHex = item.role === 'boy' ? 0x3b82f6 : 0xec4899;
+                    const colorStr = item.role === 'boy' ? '#3b82f6' : '#ec4899';
+                    if(item.role === 'boy') scoreBoy++; else scoreGirl++;
+                    AudioFX.playPop(item.role === 'boy' ? 400 : 700);
+                    triggerHitEffect(mouthSpot.position.x, mouthSpot.position.y, colorHex, colorStr);
+                    updateDisplay();
+                    scene.remove(item.group);
+                    items.splice(i, 1);
+                    canScoreNext = false;
+                } else if(item.group.position.y < -7) {
+                    scene.remove(item.group);
+                    items.splice(i, 1);
+                }
+            }
+
+            for (let i = mouthDebris.length - 1; i >= 0; i--) {
+                const d = mouthDebris[i];
+                d.mesh.position.x += d.vx;
+                d.mesh.position.y += d.vy;
+                d.vy -= 0.015;
+                d.mesh.rotation.x += d.vr;
+                d.mesh.rotation.y += d.vr;
+                d.life -= 0.02;
+                d.mesh.scale.set(d.life, d.life, d.life);
+                if (d.life <= 0) {
+                    scene.remove(d.mesh);
+                    mouthDebris.splice(i, 1);
+                }
+            }
+
+            for (let i = confetti.length - 1; i >= 0; i--) {
+                const c = confetti[i];
+                c.mesh.position.y += c.vy;
+                c.mesh.rotation.x += c.vr;
+                c.mesh.rotation.y += c.vr * 0.5;
+                if (c.mesh.position.y < -10) {
+                    scene.remove(c.mesh);
+                    confetti.splice(i, 1);
+                }
+            }
+
+            renderer.render(scene, camera);
+            requestAnimationFrame(mainLoop);
+        }
+
+        initThree();
+        setupVision();
+    </script>
+</body>
+</html>
